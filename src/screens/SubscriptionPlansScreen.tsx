@@ -43,12 +43,13 @@ interface SubscriptionPlan {
 // IMPORTANT: Replace 'proplan' with the "Product ID" 
 // from your Google Play Console (found at the top of the Subscription page).
 // NOT the Base Plan ID (base-plan-month), but the parent Product ID.
-const SUBSCRIPTION_PRODUCT_IDS = ['realyai_subscription_plans', 'proplan']; 
+const SUBSCRIPTION_PRODUCT_IDS = ['subscription_basic_30d', 'subscription_pro_30d']; 
+const APP_VERSION_CODE = 51; // Match your build version
 
 const SubscriptionPlansScreen = () => {
   const navigation = useNavigation();
   const { isDarkMode } = useTheme();
-  const { connected } = useIAP();
+  const { connected, subscriptions, fetchProducts: fetchStoreProducts } = useIAP();
   const { refreshSubscription } = useSubscription();
 
 
@@ -56,6 +57,7 @@ const SubscriptionPlansScreen = () => {
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState<string | null>(null);
   const [currentSubscription, setCurrentSubscription] = useState<any>(null);
+  const [debugInfo, setDebugInfo] = useState<string>('Init...');
 
   // Use a ref to track which plan is being purchased, to handle the callback correctly
   const purchasingPlanIdRef = React.useRef<string | null>(null);
@@ -66,6 +68,14 @@ const SubscriptionPlansScreen = () => {
       fetchSubscriptionPlans();
     }, [])
   );
+
+  // 🔥 Trigger refresh when IAP connection is established
+  useEffect(() => {
+    if (connected) {
+      console.log('🔌 [IAP] Store connected, refreshing plans...');
+      fetchSubscriptionPlans();
+    }
+  }, [connected]);
 
   const handlePurchaseSuccess = useCallback(
     async (purchase: Purchase) => {
@@ -161,22 +171,27 @@ const SubscriptionPlansScreen = () => {
           const productIds = SUBSCRIPTION_PRODUCT_IDS;
           console.log(`🔌 [IAP] Fetching: ${JSON.stringify(productIds)}`);
           
-          storeSubscriptions = await (RNIap as any).getSubscriptions({ skus: productIds });
-          console.log(`📦 [IAP] Total Products: ${storeSubscriptions.length}`);
+          // Using fetchProducts from hook instead of direct RNIap call for better reactive state
+          await fetchStoreProducts({ skus: productIds, type: 'subs' as any });
+          // Note: subscriptions state from hook will update. 
+          // However, for this immediate effect, we'll try to use the raw return if available or wait for next render.
+          // Since we want results NOW, let's keep a direct backup call to check if it's a type mismatch.
           
-          if (storeSubscriptions.length > 0) {
-            storeSubscriptions.forEach(s => {
-              console.log(`✅ [IAP] Found Product: ${s.productId}, Offers: ${s.subscriptionOfferDetails?.length || 0}`);
-            });
-          } else {
-            console.warn('⚠️ [IAP] EMPTY STORE RESPONSE. IDs checked:', productIds);
-            // Let's try to fetch EVERYTHING just in case
-            try {
-               const allInApp = await (RNIap as any).getProducts({ skus: productIds });
-               if (allInApp.length > 0) {
-                 console.log('💡 [IAP] Found as IN-APP PRODUCTS instead of SUBSCRIPTIONS:', allInApp.map((p: any) => p.productId));
-               }
-            } catch (e) {}
+          try {
+             // 🔥 v14+ Replacement for getProducts/getSubscriptions
+             console.log(`📦 [IAP] Querying fetchProducts with type='subs'...`);
+             const rawSubs = await RNIap.fetchProducts({ skus: productIds, type: 'subs' as any });
+             console.log(`📦 [IAP] Results count: ${rawSubs?.length || 0}`);
+             
+             setDebugInfo(`IDs:${productIds.length} | Found:${rawSubs?.length || 0} | Conn:${connected}`);
+             
+             if (rawSubs && rawSubs.length > 0) {
+                storeSubscriptions = rawSubs;
+                rawSubs.forEach((s: any) => console.log(`✅ [IAP] Store: ${s.id} | Offers: ${s.subscriptionOfferDetailsAndroid?.length || 0}`));
+             }
+          } catch (e: any) {
+             console.error(`❌ [IAP] fetchProducts failed:`, e);
+             setDebugInfo(`Err:${e.code || '?'}:${e.message.substring(0, 15)}`);
           }
         }
       } catch (iapError: any) {
@@ -203,17 +218,17 @@ const SubscriptionPlansScreen = () => {
 
           // 🔥 MANDATORY OVERRIDES: Ensure we always use the correct IDs regardless of backend data
           if (plan.name === 'Basic') {
-            productId = 'realyai_subscription_plans';
-            basePlanId = 'base-plan-month';
+            productId = 'subscription_basic_30d';
+            basePlanId = 'basic-manual';
           } else if (plan.name === 'Pro Plan' || plan.name === 'Pro') {
-            productId = 'proplan';
-            basePlanId = 'pro-plan-monthly';
+            productId = 'subscription_pro_30d';
+            basePlanId = 'pro-manual';
           }
           
           console.log(`🔍 [DEBUG] Mapping Plan: "${plan.name}" -> ProductID: ${productId}, BasePlanID: ${basePlanId}, BackendToken: ${offerToken}`);
 
-          // Find matching store product
-          const storeProduct = storeSubscriptions.find((sp: any) => sp.productId === productId);
+          // Find matching store product (In v14, Product objects use .id)
+          const storeProduct = storeSubscriptions.find((sp: any) => (sp.id || sp.productId) === productId);
           
           // Helper function to get currency symbol
           const getCurrencySymbol = (currencyCode: string): string => {
@@ -235,11 +250,14 @@ const SubscriptionPlansScreen = () => {
           let storeOffer = null;
           
           if (storeProduct) {
-            if (storeProduct.subscriptionOfferDetails) {
+            const storeOfferDetails = storeProduct.subscriptionOfferDetailsAndroid || storeProduct.subscriptionOfferDetails;
+            
+            if (storeOfferDetails && storeOfferDetails.length > 0) {
               // Priority 1: Check for Subscription Offers (Prepaid or Auto-renew)
-              const storeOffer = storeProduct.subscriptionOfferDetails.find(
+              // In v14 Android, it's subscriptionOfferDetailsAndroid
+              const storeOffer = storeOfferDetails?.find(
                 (od: any) => od.offerToken === offerToken || od.basePlanId === basePlanId
-              ) || storeProduct.subscriptionOfferDetails[0];
+              ) || storeOfferDetails?.[0];
               
               if (storeOffer?.pricingPhases?.pricingPhaseList?.length > 0) {
                 localizedPrice = storeOffer.pricingPhases.pricingPhaseList[0].formattedPrice;
@@ -253,7 +271,7 @@ const SubscriptionPlansScreen = () => {
               console.warn(`⚠️ [DEBUG] Store product found for ${plan.name} but NO subscriptionOfferDetails!`);
             }
           } else {
-            console.warn(`⚠️ [DEBUG] No Store Product found for ID: ${productId} (Expected for ${plan.name})`);
+            console.warn(`⚠️ [DEBUG] No Store Product found for ID: ${productId} (Expected for ${plan.name}). Found IDs: ${storeSubscriptions.map(s => s.id || s.productId).join(', ')}`);
           }
 
           const features: string[] = [];
@@ -737,6 +755,20 @@ const SubscriptionPlansScreen = () => {
           {"\n"}This plan does NOT auto-renew.
         </Text>
       </View>
+      <TouchableOpacity 
+        onPress={() => fetchSubscriptionPlans()}
+        style={{ padding: 10 }}
+      >
+        <Text style={{ 
+          fontSize: 10, 
+          color: isDarkMode ? '#888' : '#666', 
+          textAlign: 'center', 
+          fontFamily: 'System',
+          textDecorationLine: 'underline'
+        }}>
+          V:{APP_VERSION_CODE} | {debugInfo} | Hook:{subscriptions.length} | Tap to Refresh
+        </Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 };

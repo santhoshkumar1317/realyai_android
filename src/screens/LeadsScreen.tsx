@@ -22,6 +22,8 @@ import {
 import { apiService, Lead, ChatMessage } from '../utils/api';
 import { RootStackParamList } from '../types/navigation';
 import { useTheme } from '../context/ThemeContext';
+import { useSubscription } from '../context/SubscriptionContext';
+import { Alert } from 'react-native';
 
 // Utility function to format time duration
 const formatTimeAgo = (dateString: string | null): string => {
@@ -375,6 +377,46 @@ const StatCard = ({
 const LeadsScreen = () => {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { isDarkMode } = useTheme();
+  const { subscription } = useSubscription();
+
+  // --- Plan Logic ---
+  const isExpired = subscription?.status === 'EXPIRED';
+  const isFree = !subscription || subscription?.subscriptionPlan?.name === 'Free';
+  const isAdmin = subscription?.user?.role === 'ADMIN';
+
+  // Navigation Guard Helper
+  const handleRestrictedNavigation = (channel: string, screen: keyof RootStackParamList) => {
+    if (isAdmin) {
+      navigation.navigate(screen as any);
+      return;
+    }
+
+    if (isExpired) {
+      Alert.alert(
+        'Subscription Expired',
+        `Your subscription has expired. Renew to access your ${channel} leads.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Renew', onPress: () => navigation.navigate('SubscriptionPlans') }
+        ]
+      );
+      return;
+    }
+
+    if (isFree) {
+      Alert.alert(
+        'Upgrade Required',
+        `${channel} Leads are available on Basic and Pro plans.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Upgrade', onPress: () => navigation.navigate('SubscriptionPlans') }
+        ]
+      );
+      return;
+    }
+
+    navigation.navigate(screen as any);
+  };
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -728,17 +770,17 @@ const LeadsScreen = () => {
               styles.channelButton,
               channelFilter === 'whatsapp' && styles.channelButtonActive,
               isDarkMode ? styles.darkChannelButton : styles.lightChannelButton,
+              ((isFree || isExpired) && !isAdmin) && (isDarkMode ? styles.darkLockedChannelButton : styles.lightLockedChannelButton),
             ]}
             onPress={() => {
               setChannelFilter('whatsapp');
-              // Navigate to dedicated WhatsApp leads screen
-              navigation.navigate('WhatsAppLeads');
+              handleRestrictedNavigation('WhatsApp', 'WhatsAppLeads');
             }}
           >
             <View style={styles.channelButtonContent}>
               <Image
                 source={require('../assets/whatsapp.jpg')}
-                style={{ width: 16, height: 16, marginRight: 8 }}
+                style={[{ width: 16, height: 16, marginRight: 8 }, ((isFree || isExpired) && !isAdmin) && { opacity: 0.5, tintColor: 'gray' }]}
               />
               <Text
                 style={[
@@ -747,9 +789,10 @@ const LeadsScreen = () => {
                   isDarkMode
                     ? styles.darkChannelButtonText
                     : styles.lightChannelButtonText,
+                  ((isFree || isExpired) && !isAdmin) && styles.lockedChannelButtonText,
                 ]}
               >
-                WhatsApp
+                {(isFree || isExpired) && !isAdmin ? '🔒 ' : ''}WhatsApp
               </Text>
             </View>
           </TouchableOpacity>
@@ -758,10 +801,11 @@ const LeadsScreen = () => {
               styles.channelButton,
               channelFilter === 'email' && styles.channelButtonActive,
               isDarkMode ? styles.darkChannelButton : styles.lightChannelButton,
+              ((isFree || isExpired) && !isAdmin) && (isDarkMode ? styles.darkLockedChannelButton : styles.lightLockedChannelButton),
             ]}
             onPress={() => {
               setChannelFilter('email');
-              navigation.navigate('EmailLeads');
+              handleRestrictedNavigation('Email', 'EmailLeads');
             }}
           >
             <View style={styles.channelButtonContent}>
@@ -772,9 +816,10 @@ const LeadsScreen = () => {
                   isDarkMode
                     ? styles.darkChannelButtonText
                     : styles.lightChannelButtonText,
+                  ((isFree || isExpired) && !isAdmin) && styles.lockedChannelButtonText,
                 ]}
               >
-                📧 Email
+                {(isFree || isExpired) && !isAdmin ? '🔒 📧 Email' : '📧 Email'}
               </Text>
             </View>
           </TouchableOpacity>
@@ -1380,6 +1425,20 @@ const styles = StyleSheet.create({
   },
   lightChannelButtonText: {
     color: '#1A1F71',
+  },
+  darkLockedChannelButton: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+  },
+  lightLockedChannelButton: {
+    backgroundColor: 'rgba(0, 0, 0, 0.03)',
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderWidth: 1,
+  },
+  lockedChannelButtonText: {
+    color: '#888',
+    opacity: 0.6,
   },
   channelButtonContent: {
     flexDirection: 'row',

@@ -232,7 +232,7 @@ const LockedTabContent = ({
         isDarkMode ? styles.textMuted : styles.textMutedLight,
       ]}
     >
-      Available for Basic and Pro plan users. Upgrade to unlock detailed performance statistics.
+      Available for Basic and Pro plan subscribers. Upgrade or renew to unlock detailed performance statistics.
     </Text>
     <TouchableOpacity style={styles.primaryButton} onPress={onSubscribe}>
       <Text style={styles.primaryButtonText}>Subscribe Now</Text>
@@ -322,6 +322,12 @@ const DashboardScreen = () => {
   const { isTokenReady, isGuest } = useAuth();
   const { isDarkMode, toggleTheme } = useTheme();
   const { subscription, refreshSubscription } = useSubscription();
+
+  // Treat Free plan AND expired subscriptions as restricted (matches backend behavior)
+  const isRestrictedPlan =
+    !subscription ||
+    subscription?.subscriptionPlan?.name === 'Free' ||
+    subscription?.status === 'EXPIRED';
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -659,7 +665,7 @@ const DashboardScreen = () => {
         )}
 
         {activeTab === 'thisweek' &&
-          (!subscription || subscription?.subscriptionPlan?.name === 'Free' ? (
+          (isRestrictedPlan ? (
             <LockedTabContent
               isDarkMode={isDarkMode}
               onSubscribe={() =>
@@ -708,7 +714,7 @@ const DashboardScreen = () => {
           ))}
 
         {activeTab === 'overall' &&
-          (!subscription || subscription?.subscriptionPlan?.name === 'Free' ? (
+          (isRestrictedPlan ? (
             <LockedTabContent
               isDarkMode={isDarkMode}
               onSubscribe={() =>

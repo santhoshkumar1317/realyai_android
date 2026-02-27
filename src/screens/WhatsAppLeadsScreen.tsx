@@ -712,9 +712,9 @@ const WhatsAppLeadsScreen = () => {
         </Text>
         <View style={styles.statsGrid}>
           <StatCard
-            title="Total Leads"
-            value={visibility ? visibility.visibilityLimit : stats.totalLeads}
-            subtitle={visibility?.isLimited ? `of ${visibility.totalCountInDb} total` : "WhatsApp users"}
+            title="WA Leads"
+            value={stats.totalLeads}
+            subtitle={visibility ? `Plan: ${visibility.totalCountInDb}/${visibility.visibilityLimit}` : "WhatsApp users"}
             color="#25D366" // WhatsApp green
             isDarkMode={isDarkMode}
           />
@@ -735,20 +735,58 @@ const WhatsAppLeadsScreen = () => {
         </View>
       </View>
 
-      {/* Visibility Banner */}
-      {visibility && visibility.isLimited && (
-        <TouchableOpacity 
-          style={styles.visibilityBanner}
-          onPress={() => navigation.navigate('SubscriptionPlans' as never)}
-        >
-          <View style={styles.visibilityBannerContent}>
-            <Text style={styles.visibilityBannerText}>
-              Showing {visibility.visibilityLimit} of {visibility.totalCountInDb} leads. 
-              <Text style={styles.upgradeLink}> Upgrade to see all.</Text>
-            </Text>
-          </View>
-        </TouchableOpacity>
-      )}
+      {/* Access / Limit Banner */}
+      {(() => {
+        const isExpired = userSubscription?.status === 'EXPIRED';
+        const isFreePlan = !userSubscription ||
+          (userSubscription.status !== 'ACTIVE' &&
+           userSubscription.status !== 'TRIALING' &&
+           userSubscription.status !== 'PAST_DUE');
+        const noAccess = isFreePlan && !isExpired; // pure free user
+        
+        if (isExpired) {
+          return (
+            <TouchableOpacity
+              style={[styles.visibilityBanner, { backgroundColor: '#7C3AED' }]}
+              onPress={() => navigation.navigate('SubscriptionPlans' as never)}
+            >
+              <Text style={styles.visibilityBannerText}>
+                ⚠️ Your subscription has expired. Renew to access WhatsApp leads & messages.
+                <Text style={styles.upgradeLink}> Renew Now →</Text>
+              </Text>
+            </TouchableOpacity>
+          );
+        }
+        if (noAccess) {
+          return (
+            <TouchableOpacity
+              style={[styles.visibilityBanner, { backgroundColor: '#1A1F71' }]}
+              onPress={() => navigation.navigate('SubscriptionPlans' as never)}
+            >
+              <Text style={styles.visibilityBannerText}>
+                🔒 WhatsApp Leads require Basic or Pro plan.
+                <Text style={styles.upgradeLink}> Upgrade →</Text>
+              </Text>
+            </TouchableOpacity>
+          );
+        }
+        if (visibility?.isLimited) {
+          return (
+            <TouchableOpacity
+              style={styles.visibilityBanner}
+              onPress={() => navigation.navigate('SubscriptionPlans' as never)}
+            >
+              <View style={styles.visibilityBannerContent}>
+                <Text style={styles.visibilityBannerText}>
+                  Plan limit: {visibility.totalCountInDb}/{visibility.visibilityLimit} total leads used.
+                  <Text style={styles.upgradeLink}> Upgrade for more →</Text>
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        }
+        return null;
+      })()}
 
       {/* Search */}
       <View

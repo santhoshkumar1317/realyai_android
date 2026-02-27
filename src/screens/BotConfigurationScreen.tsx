@@ -591,26 +591,7 @@ const BotConfigurationScreen = () => {
   };
 
   const handleSimpleBotSubmit = async () => {
-    // Proactive Subscription Check
-    const isFreePlan = (!userSubscription || 
-                       userSubscription.status !== 'ACTIVE' || 
-                       (userSubscription.subscriptionPlan?.name?.toLowerCase().includes('free') ?? true)) && !isGuest;
-
-    if (isFreePlan) {
-      Alert.alert(
-        'Upgrade Required',
-        'Telegram Bot integration is a premium feature. Please upgrade to Basic or Pro plan.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Upgrade', 
-            onPress: () => (navigation as any).navigate('SubscriptionPlans') 
-          }
-        ]
-      );
-      return;
-    }
-
+    // Telegram bot is available for all plans — no subscription check needed
     if (!simpleFormData.telegramBotToken) {
       Alert.alert('Error', 'Bot token is required!');
       return;
@@ -625,6 +606,7 @@ const BotConfigurationScreen = () => {
         ownerPhone: '',
         telegramBotToken: simpleFormData.telegramBotToken,
         telegramBotUsername: simpleFormData.telegramBotUsername,
+        isActive: true, // AI reply ON by default
       };
       const response = await apiService.saveSimpleBotConfig(userData);
       Alert.alert(
@@ -651,21 +633,14 @@ const BotConfigurationScreen = () => {
   };
 
   const handleWhatsappSimpleBotSubmit = async () => {
-    // Proactive Subscription Check
-    const isFreePlan = (!userSubscription || 
-                       userSubscription.status !== 'ACTIVE' || 
-                       (userSubscription.subscriptionPlan?.name?.toLowerCase().includes('free') ?? true)) && !isGuest;
-
-    if (isFreePlan) {
+    // WhatsApp requires Basic or Pro plan
+    if (!planAllowsWhatsApp) {
       Alert.alert(
         'Upgrade Required',
-        'WhatsApp Bot integration is a premium feature. Please upgrade to Basic or Pro plan.',
+        'WhatsApp Bot is available on Basic and Pro plans. Upgrade to unlock.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Upgrade', 
-            onPress: () => (navigation as any).navigate('SubscriptionPlans') 
-          }
+          { text: 'Upgrade', onPress: () => (navigation as any).navigate('SubscriptionPlans') }
         ]
       );
       return;
@@ -752,33 +727,35 @@ const BotConfigurationScreen = () => {
       // Show webhook info after success
       setShowWhatsappWebhookInfo(true);
       loadBotConfigs(); // Also reload in background for consistency
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error saving WhatsApp bot:', error);
-      Alert.alert(
-        'Error',
-        'Failed to save WhatsApp bot configuration. Please check your credentials and try again.',
-      );
+      if (error.response?.status === 403) {
+        const err = error.response.data;
+        Alert.alert(
+          err.isExpired ? 'Subscription Expired' : 'Upgrade Required',
+          err.error || 'WhatsApp Bot requires Basic or Pro plan.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: err.isExpired ? 'Renew' : 'Upgrade', onPress: () => (navigation as any).navigate('SubscriptionPlans') }
+          ]
+        );
+      } else {
+        Alert.alert('Error', 'Failed to save WhatsApp bot configuration. Please check your credentials and try again.');
+      }
     } finally {
       setWhatsappSimpleFormLoading(false);
     }
   };
 
   const handleEmailSimpleBotSubmit = async () => {
-    // Proactive Subscription Check
-    const isFreePlan = (!userSubscription || 
-                       userSubscription.status !== 'ACTIVE' || 
-                       (userSubscription.subscriptionPlan?.name?.toLowerCase().includes('free') ?? true)) && !isGuest;
-
-    if (isFreePlan) {
+    // Email bot requires Basic or Pro plan
+    if (!planAllowsEmail) {
       Alert.alert(
         'Upgrade Required',
-        'Email Bot integration is a premium feature. Please upgrade to Basic or Pro plan.',
+        'Email Bot is available on Basic and Pro plans. Upgrade to unlock.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Upgrade', 
-            onPress: () => (navigation as any).navigate('SubscriptionPlans') 
-          }
+          { text: 'Upgrade', onPress: () => (navigation as any).navigate('SubscriptionPlans') }
         ]
       );
       return;
@@ -848,12 +825,21 @@ const BotConfigurationScreen = () => {
       });
       setShowEmailSimpleForm(false);
       loadBotConfigs(); // Reload to show updated config
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error saving Email bot:', error);
-      Alert.alert(
-        'Error',
-        'Failed to save Email bot configuration. Please check your credentials and try again.',
-      );
+      if (error.response?.status === 403) {
+        const err = error.response.data;
+        Alert.alert(
+          err.isExpired ? 'Subscription Expired' : 'Upgrade Required',
+          err.error || 'Email Bot requires Basic or Pro plan.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: err.isExpired ? 'Renew' : 'Upgrade', onPress: () => (navigation as any).navigate('SubscriptionPlans') }
+          ]
+        );
+      } else {
+        Alert.alert('Error', 'Failed to save Email bot configuration. Please check your credentials and try again.');
+      }
     } finally {
       setEmailSimpleFormLoading(false);
     }
@@ -863,6 +849,14 @@ const BotConfigurationScreen = () => {
   const hasTelegramBot = configs.some(config => config.botType === 'TELEGRAM');
   const hasWhatsappBot = configs.some(config => config.botType === 'WHATSAPP');
   const hasEmailBot = configs.some(config => config.botType === 'EMAIL');
+
+  // Plan-based creation rights — read from the subscription plan flags
+  // Free: Telegram only, Basic/Pro: all three
+  // Expired: show existing bots (creation falls to flag check below)
+  const planAllowsWhatsApp = userSubscription?.subscriptionPlan?.hasWhatsappBot ?? false;
+  const planAllowsEmail = userSubscription?.subscriptionPlan?.hasEmailIntegration ?? false;
+  // Telegram is always allowed (Free and paid)
+  const planAllowsTelegram = true;
 
   const totalBots = configs.length;
   const telegramBots = configs.filter(c => c.botType === 'TELEGRAM').length;
@@ -986,6 +980,7 @@ const BotConfigurationScreen = () => {
           Quick Actions
         </Text>
         <View style={styles.quickActionButtons}>
+          {/* Telegram: available to all plans — only show if not yet created */}
           {!hasTelegramBot && (
             <TouchableOpacity
               style={[styles.quickActionButton, { backgroundColor: '#0088cc' }]}
@@ -993,38 +988,72 @@ const BotConfigurationScreen = () => {
                 setShowSimpleForm(true);
                 setShowWhatsappSimpleForm(false);
                 setShowEmailSimpleForm(false);
-                setShowTelegramGuide(false); // Close guide when opening form
+                setShowTelegramGuide(false);
               }}
             >
               <Text style={styles.quickActionButtonText}>+ Telegram Bot</Text>
             </TouchableOpacity>
           )}
+          {/* WhatsApp: Basic/Pro only */}
           {!hasWhatsappBot && (
-            <TouchableOpacity
-              style={[styles.quickActionButton, { backgroundColor: '#25D366' }]}
-              onPress={() => {
-                setShowWhatsappSimpleForm(true);
-                setShowSimpleForm(false);
-                setShowEmailSimpleForm(false);
-                setShowWhatsappGuide(false); // Close guide when opening form
-                setShowWhatsappWebhookInfo(false); // Hide webhook info when opening form
-              }}
-            >
-              <Text style={styles.quickActionButtonText}>+ WhatsApp Bot</Text>
-            </TouchableOpacity>
+            planAllowsWhatsApp ? (
+              <TouchableOpacity
+                style={[styles.quickActionButton, { backgroundColor: '#25D366' }]}
+                onPress={() => {
+                  setShowWhatsappSimpleForm(true);
+                  setShowSimpleForm(false);
+                  setShowEmailSimpleForm(false);
+                  setShowWhatsappGuide(false);
+                  setShowWhatsappWebhookInfo(false);
+                }}
+              >
+                <Text style={styles.quickActionButtonText}>+ WhatsApp Bot</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.quickActionButton, { backgroundColor: '#64748B' }]}
+                onPress={() => Alert.alert(
+                  'Upgrade Required',
+                  'WhatsApp Bot is available on Basic and Pro plans.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Upgrade', onPress: () => (navigation as any).navigate('SubscriptionPlans') }
+                  ]
+                )}
+              >
+                <Text style={styles.quickActionButtonText}>🔒 WhatsApp Bot</Text>
+              </TouchableOpacity>
+            )
           )}
+          {/* Email: Basic/Pro only */}
           {!hasEmailBot && (
-            <TouchableOpacity
-              style={[styles.quickActionButton, { backgroundColor: '#ea4335' }]}
-              onPress={() => {
-                setShowEmailSimpleForm(true);
-                setShowSimpleForm(false);
-                setShowWhatsappSimpleForm(false);
-                setShowEmailGuide(false); // Close guide when opening form
-              }}
-            >
-              <Text style={styles.quickActionButtonText}>+ Email Bot</Text>
-            </TouchableOpacity>
+            planAllowsEmail ? (
+              <TouchableOpacity
+                style={[styles.quickActionButton, { backgroundColor: '#ea4335' }]}
+                onPress={() => {
+                  setShowEmailSimpleForm(true);
+                  setShowSimpleForm(false);
+                  setShowWhatsappSimpleForm(false);
+                  setShowEmailGuide(false);
+                }}
+              >
+                <Text style={styles.quickActionButtonText}>+ Email Bot</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.quickActionButton, { backgroundColor: '#64748B' }]}
+                onPress={() => Alert.alert(
+                  'Upgrade Required',
+                  'Email Bot is available on Basic and Pro plans.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Upgrade', onPress: () => (navigation as any).navigate('SubscriptionPlans') }
+                  ]
+                )}
+              >
+                <Text style={styles.quickActionButtonText}>🔒 Email Bot</Text>
+              </TouchableOpacity>
+            )
           )}
         </View>
       </View>

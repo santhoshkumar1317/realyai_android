@@ -76,6 +76,7 @@ const AddEditPropertyScreen = () => {
   });
   const [selectedImages, setSelectedImages] = useState<any[]>([]);
   const [imageProcessing, setImageProcessing] = useState(false);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
 
   // --- Location Picker State (formerly LocationPicker.tsx) ---
   const [locationStep, setLocationStep] = useState<
@@ -158,14 +159,51 @@ const AddEditPropertyScreen = () => {
     }
   }, [currentStep, locationStep, requestLocationPermission]);
 
+  // Back confirmation handler
   useEffect(() => {
-    if (cityLocation && locationStep === 'mark_location' && mapRef.current) {
+    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+      // If we haven't started or are loading/saving, don't show prompt
+      if (loading || hasSubmitted || !formData.propertyType) {
+        return;
+      }
+
+      // Prevent default behavior of leaving the screen
+      e.preventDefault();
+
+      // Prompt the user before leaving the screen
+      Alert.alert(
+        'Discard Changes?',
+        'You have unsaved changes. Are you sure you want to discard them and leave?',
+        [
+          { text: "Don't leave", style: 'cancel', onPress: () => {} },
+          {
+            text: 'Discard',
+            style: 'destructive',
+            // If the user confirmed, then we should continue the action that triggered the alert
+            onPress: () => navigation.dispatch(e.data.action),
+          },
+        ]
+      );
+    });
+
+    return unsubscribe;
+  }, [navigation, loading, formData.propertyType]);
+
+  useEffect(() => {
+    if (locationStep === 'mark_location' && mapRef.current) {
+      const target = cityLocation || currentLocation;
+      console.log('Map Animation triggering for:', target);
       mapRef.current.animateToRegion(
-        { ...cityLocation, latitudeDelta: 0.01, longitudeDelta: 0.01 },
+        { 
+          latitude: target.latitude,
+          longitude: target.longitude,
+          latitudeDelta: 0.002, 
+          longitudeDelta: 0.002 
+        },
         1000,
       );
     }
-  }, [cityLocation, locationStep]);
+  }, [cityLocation, locationStep, currentLocation]);
 
   useEffect(() => {
     const searchCities = async () => {
@@ -217,22 +255,45 @@ const AddEditPropertyScreen = () => {
 
     if (selectedCity) {
       setLocationLoading(true);
+      let geocodeResult = null;
       try {
-        const query = `${townArea}, ${selectedCity.name}, ${selectedCity.country}`;
-        const result = await apiService.geocodeAddress(query);
+        // --- Strategy 1: Full Query ---
+        const region = (selectedCity.region && selectedCity.region !== 'Unknown') ? `${selectedCity.region}, ` : '';
+        const fullQuery = `${townArea}, ${selectedCity.name}, ${region}${selectedCity.country}`;
         
-        if (result) {
+        console.log('[Geocoding] Attempt 1 (Full):', fullQuery);
+        geocodeResult = await apiService.geocodeAddress(fullQuery);
+        
+        // --- Strategy 2: Simplified (Town + City) if Attempt 1 fails ---
+        if (!geocodeResult) {
+          const simpleQuery = `${townArea}, ${selectedCity.name}, ${selectedCity.country}`;
+          console.log('[Geocoding] Attempt 2 (Simple):', simpleQuery);
+          geocodeResult = await apiService.geocodeAddress(simpleQuery);
+        }
+
+        console.log('[Geocoding] Final Result:', geocodeResult ? 'Success' : 'Not Found');
+        
+        if (geocodeResult && mapRef.current) {
           setCityLocation({
-            latitude: result.latitude,
-            longitude: result.longitude,
+            latitude: geocodeResult.latitude,
+            longitude: geocodeResult.longitude,
           });
           setTempMarkerPosition({
-            latitude: result.latitude,
-            longitude: result.longitude,
+            latitude: geocodeResult.latitude,
+            longitude: geocodeResult.longitude,
           });
+          
+          // Explicitly animate to the found area with 0.002 zoom
+          mapRef.current.animateToRegion({
+            latitude: geocodeResult.latitude,
+            longitude: geocodeResult.longitude,
+            latitudeDelta: 0.002,
+            longitudeDelta: 0.002,
+          }, 1000);
         }
+        // No alert if geocodeResult is null, as requested.
       } catch (error) {
-        console.log('Geocoding failed, falling back to city location');
+        console.log('[Geocoding] Error during town lookup:', error);
       } finally {
         setLocationLoading(false);
         setLocationStep('mark_location');
@@ -374,7 +435,20 @@ const AddEditPropertyScreen = () => {
     });
   };
 
-  const nextStep = () => setCurrentStep(prev => Math.min(prev + 1, 4));
+  const nextStep = () => {
+    if (validateStep(currentStep)) {
+      setCurrentStep(prev => Math.min(prev + 1, 4));
+    } else {
+      let missingFields = '';
+      switch (currentStep) {
+        case 1: missingFields = 'Please select a property type.'; break;
+        case 2: missingFields = 'Please complete the location details.'; break;
+        case 3: missingFields = 'Please enter Area, Price per sqft, and Contact Info.'; break;
+        case 4: missingFields = 'Please select 2 or 3 photos.'; break;
+      }
+      Alert.alert('Incomplete Section', missingFields);
+    }
+  };
   const prevStep = () => setCurrentStep(prev => Math.max(prev - 1, 1));
 
   const validateStep = (step: number) => {
@@ -436,6 +510,7 @@ const AddEditPropertyScreen = () => {
       };
 
       await apiService.createProperty(propertyData);
+      setHasSubmitted(true);
 
       Alert.alert('Success', 'Property created successfully', [
         { text: 'OK', onPress: () => navigation.goBack() },
@@ -450,15 +525,19 @@ const AddEditPropertyScreen = () => {
         const isExpired = err.isExpired || false;
         const isFree = err.currentPlan === 'Free';
         Alert.alert(
-          isExpired ? 'Subscription Expired. Update Now.' : (isFree ? 'Subscribe Now for this feature' : 'Subscription Restriction'),
-          err.error || `You've reached your limit for properties on the ${err.currentPlan} plan.`,
-          isExpired ? [
+          isExpired
+            ? 'Subscription Expired'
+            : isFree
+            ? 'Subscribe to Add More Properties'
+            : 'Property Limit Reached',
+          err.error || `You've reached your property limit on the ${err.currentPlan} plan (${err.currentCount}/${err.currentLimit}).`,
+          [
             { text: 'Cancel', style: 'cancel' },
             {
-              text: 'Update',
+              text: isExpired ? 'Renew' : 'Upgrade',
               onPress: () => navigation.navigate('SubscriptionPlans' as never),
             },
-          ] : [{ text: 'OK', style: 'cancel' }]
+          ]
         );
       } else {
         Alert.alert(
@@ -653,8 +732,8 @@ const AddEditPropertyScreen = () => {
         provider={PROVIDER_GOOGLE}
         initialRegion={{
           ...mapCenter,
-          latitudeDelta: 0.01,
-          longitudeDelta: 0.01,
+          latitudeDelta: 0.002,
+          longitudeDelta: 0.002,
         }}
         onPress={handleMapPress}
         showsUserLocation={true}

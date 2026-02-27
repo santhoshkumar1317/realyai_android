@@ -464,22 +464,8 @@ const TelegramLeadsScreen = () => {
       
       if (telegramBot) {
         setBotConfigId(telegramBot.id);
-        
-        let shouldBeActive = telegramBot.isActive;
-        
-        // Validation: If active but user is free/inactive, force false
-        const isFreePlan = !currentSubscription || 
-                           currentSubscription.status !== 'ACTIVE' || 
-                           (currentSubscription.subscriptionPlan?.name?.toLowerCase().includes('free') ?? true);
-
-        if (shouldBeActive && isFreePlan) {
-            console.log('[TelegramLeads] Bot is active but user is Free. Forcing OFF.');
-            shouldBeActive = false;
-            // Optionally sync this correction to backend to keep it clean
-            apiService.updateBotConfig(telegramBot.id, { isActive: false }).catch(err => console.error('Auto-correction failed', err));
-        }
-
-        setGlobalAiEnabled(shouldBeActive);
+        // Telegram AI is available to all plans — set exactly what the bot config says
+        setGlobalAiEnabled(telegramBot.isActive);
       }
     } catch (error) {
       console.error('Error fetching bot status:', error);
@@ -491,32 +477,9 @@ const TelegramLeadsScreen = () => {
 
 
   const handleGlobalAiToggle = async (value: boolean) => {
-    // Check subscription before allowing enablement
-    if (value) {
-       const isFreePlan = !userSubscription || 
-                          userSubscription.status !== 'ACTIVE' || 
-                          (userSubscription.subscriptionPlan?.name?.toLowerCase().includes('free') ?? true);
-       
-       if (isFreePlan) {
-          Alert.alert(
-            'Upgrade Required',
-            'AI Auto-Reply is a premium feature. Please upgrade to Basic or Pro plan.',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { 
-                text: 'Upgrade', 
-                onPress: () => navigation.navigate('SubscriptionPlans' as any) 
-              }
-            ]
-          );
-          return;
-       }
-    }
-
+    // Telegram AI is available for all plans — no subscription check needed
     if (!botConfigId) {
       await initializeScreen();
-      // Since initializeScreen is async and sets state, we might not have botConfigId immediately in this closure if it's not a ref.
-      // But typically we should have it. If not, we return.
       if (!botConfigId) return;
     }
 
@@ -743,8 +706,8 @@ const TelegramLeadsScreen = () => {
         <View style={styles.statsGrid}>
           <StatCard
             title="Total Leads"
-            value={visibility ? visibility.visibilityLimit : stats.totalLeads}
-            subtitle={visibility?.isLimited ? `of ${visibility.totalCountInDb} total` : "Telegram users"}
+            value={stats.totalLeads}
+            subtitle={visibility ? `Plan: ${visibility.totalCountInDb}/${visibility.visibilityLimit}` : "Telegram users"}
             color="#0088cc" // Telegram blue
             isDarkMode={isDarkMode}
           />

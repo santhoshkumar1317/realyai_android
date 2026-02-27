@@ -756,9 +756,9 @@ const EmailLeadsScreen = () => {
         </Text>
         <View style={styles.statsGrid}>
           <StatCard
-            title="Total Leads"
-            value={visibility ? visibility.visibilityLimit : stats.totalLeads}
-            subtitle={visibility?.isLimited ? `of ${visibility.totalCountInDb} total` : "Email users"}
+            title="Email Leads"
+            value={stats.totalLeads}
+            subtitle={visibility ? `Plan: ${visibility.totalCountInDb}/${visibility.visibilityLimit}` : "Email users"}
             color="#ea4335" // Gmail red
             isDarkMode={isDarkMode}
           />
@@ -778,6 +778,59 @@ const EmailLeadsScreen = () => {
           />
         </View>
       </View>
+
+      {/* Access / Limit Banner */}
+      {(() => {
+        const isExpired = userSubscription?.status === 'EXPIRED';
+        const isFreePlan = !userSubscription ||
+          (userSubscription.status !== 'ACTIVE' &&
+           userSubscription.status !== 'TRIALING' &&
+           userSubscription.status !== 'PAST_DUE');
+        const noAccess = isFreePlan && !isExpired;
+
+        if (isExpired) {
+          return (
+            <TouchableOpacity
+              style={[styles.visibilityBanner, { backgroundColor: '#7C3AED' }]}
+              onPress={() => navigation.navigate('SubscriptionPlans' as never)}
+            >
+              <Text style={styles.visibilityBannerText}>
+                ⚠️ Your subscription has expired. Renew to access Email leads & messages.
+                <Text style={styles.upgradeLink}> Renew Now →</Text>
+              </Text>
+            </TouchableOpacity>
+          );
+        }
+        if (noAccess) {
+          return (
+            <TouchableOpacity
+              style={[styles.visibilityBanner, { backgroundColor: '#1A1F71' }]}
+              onPress={() => navigation.navigate('SubscriptionPlans' as never)}
+            >
+              <Text style={styles.visibilityBannerText}>
+                🔒 Email Leads require Basic or Pro plan.
+                <Text style={styles.upgradeLink}> Upgrade →</Text>
+              </Text>
+            </TouchableOpacity>
+          );
+        }
+        if (visibility?.isLimited) {
+          return (
+            <TouchableOpacity
+              style={styles.visibilityBanner}
+              onPress={() => navigation.navigate('SubscriptionPlans' as never)}
+            >
+              <View style={styles.visibilityBannerContent}>
+                <Text style={styles.visibilityBannerText}>
+                  Plan limit: {visibility.totalCountInDb}/{visibility.visibilityLimit} total leads used.
+                  <Text style={styles.upgradeLink}> Upgrade for more →</Text>
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        }
+        return null;
+      })()}
 
       {/* Search */}
       <View

@@ -137,10 +137,10 @@ const PropertyDetailsScreen = () => {
       errors.bathrooms = 'Bathrooms must be a non-negative integer';
     }
 
-    if (!editData.images || editData.images.length < 3) {
-      errors.images = 'At least 3 images are required';
-    } else if (editData.images.length > 5) {
-      errors.images = 'Maximum 5 images allowed';
+    if (!editData.images || editData.images.length < 2) {
+      errors.images = 'At least 2 images are required';
+    } else if (editData.images.length > 3) {
+      errors.images = 'Maximum 3 images allowed';
     }
 
     setValidationErrors(errors);
@@ -154,7 +154,7 @@ const PropertyDetailsScreen = () => {
       maxHeight: 2000,
       maxWidth: 2000,
       quality: 0.8 as any,
-      selectionLimit: Math.max(1, 5 - (editData.images?.length || 0)),
+      selectionLimit: Math.max(1, 3 - (editData.images?.length || 0)),
     };
 
     launchImageLibrary(options, async response => {
@@ -177,10 +177,10 @@ const PropertyDetailsScreen = () => {
           const currentImages = editData.images || [];
           const updatedImages = [...currentImages, ...newImageUrls];
 
-          if (updatedImages.length > 5) {
+          if (updatedImages.length > 3) {
             Alert.alert(
               'Limit Exceeded',
-              'Maximum 5 images allowed. Some images were not added.',
+              'Maximum 3 images allowed. Some images were not added.',
             );
             return;
           }

@@ -684,7 +684,7 @@ const UploadForm = ({
 const ReelsScreen = () => {
   const navigation = useNavigation();
   const { isDarkMode } = useTheme();
-  const { subscription } = useSubscription();
+  const { subscription, isLoading: isSubscriptionLoading } = useSubscription();
   const [videoReels, setVideoReels] = useState<VideoReel[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -704,16 +704,38 @@ const ReelsScreen = () => {
     Dimensions.get('window').height - 360
   );
   const [usageData, setUsageData] = useState<any>(null);
+  const [lastAlertedReelId, setLastAlertedReelId] = useState<string | null>(null);
+
+  // Detect failed generation and alert user
+  useEffect(() => {
+    if (videoReels.length > 0) {
+      const lastReel = videoReels[0];
+      if (lastReel.status === 'FAILED' && lastReel.id !== lastAlertedReelId) {
+        setLastAlertedReelId(lastReel.id);
+        Alert.alert(
+          'Video Generation Failed',
+          'Your last video could not be generated. Please try again with a different prompt or images.',
+          [{ text: 'OK' }]
+        );
+      }
+    }
+  }, [videoReels, lastAlertedReelId]);
 
   // Determine user plan - check subscription context properly
   const currentPlan = subscription?.subscriptionPlan?.name || 'Free';
-  const isFreePlan = !subscription || currentPlan === 'Free';
-  const isBasicPlan = currentPlan === 'Basic';
-  const isProPlan = currentPlan === 'Pro' || currentPlan === 'Pro Plan';
+  const isExpiredPlan = subscription?.status === 'EXPIRED';
+  
+  // Make checks more robust (case-insensitive and handles "Plan" suffix)
+  const planNameLower = currentPlan.toLowerCase();
+  const isFreePlan = !subscription || planNameLower.includes('free') || isExpiredPlan;
+  const isBasicPlan = planNameLower.includes('basic') && !isExpiredPlan;
+  const isProPlan = planNameLower.includes('pro') && !isExpiredPlan;
 
-  // Allow free users to create 0 reels (they must upgrade), unless they are a Guest
+  // Guest users see a login prompt; free/expired users see upgrade prompt
   const { isGuest } = useAuth();
-  const canCreateReels = !isFreePlan || isGuest;
+  // Only non-free, non-expired, non-guest users can create
+  // CRITICAL: Also don't allow creating if subscription is still loading to avoid flicker
+  const canCreateReels = !isFreePlan && !isGuest && !isSubscriptionLoading;
 
   const loadVideoReels = useCallback(async () => {
     try {
@@ -741,6 +763,37 @@ const ReelsScreen = () => {
   }, []);
 
   const handleCreatePress = async () => {
+    // Guest user: prompt to sign up via Onboarding
+    if (isGuest) {
+      Alert.alert(
+        'Sign Up Required',
+        'Please create an account to start making video reels.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Sign Up', onPress: () => navigation.navigate('Onboarding' as never) },
+        ]
+      );
+      return;
+    }
+
+    // Free / expired user: prompt to upgrade
+    if (isFreePlan) {
+      Alert.alert(
+        isExpiredPlan ? 'Subscription Expired' : 'Upgrade Required',
+        isExpiredPlan
+          ? `Your ${currentPlan} subscription has expired. Renew to continue creating video reels.`
+          : 'Video Reels are available on Basic and Pro plans. Upgrade to create stunning AI video content.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: isExpiredPlan ? 'Renew' : 'Upgrade',
+            onPress: () => navigation.navigate('SubscriptionPlans' as never),
+          },
+        ]
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const usage = await apiService.getSubscriptionUsage();
@@ -748,14 +801,14 @@ const ReelsScreen = () => {
       const videoUsage = usage.usage.videoReels;
       const currentPlanName = usage.subscription.subscriptionPlan.name;
 
-      if (usage.subscription.status === 'EXPIRED') {
+      if (videoUsage.used >= videoUsage.limit) {
         Alert.alert(
-          'Subscription Expired. Update Now.',
-          `Your ${currentPlanName} subscription has expired. Please update to continue creating video reels.`,
+          'Video Reel Limit Reached',
+          `You've used ${videoUsage.used}/${videoUsage.limit} video reels on the ${currentPlanName} plan.`,
           [
             { text: 'Cancel', style: 'cancel' },
             {
-              text: 'Update',
+              text: 'Upgrade',
               onPress: () => navigation.navigate('SubscriptionPlans' as never),
             },
           ]
@@ -763,16 +816,7 @@ const ReelsScreen = () => {
         return;
       }
 
-      if (videoUsage.used >= videoUsage.limit) {
-        Alert.alert(
-          'Limit Reached',
-          `You've reached your limit of ${videoUsage.limit} video reels for the ${currentPlanName} plan.`,
-          [{ text: 'OK', style: 'cancel' }]
-        );
-        return;
-      }
-
-      // Directly show upload form for 8-second video with 2 images
+      // Show upload form
       setSelectedDuration(8);
       setSelectedImages([]);
       setShowUploadForm(true);
@@ -886,10 +930,17 @@ const ReelsScreen = () => {
 
       if (error.response?.status === 403) {
         const err = error.response.data;
+        const isExpired = err.isExpired || false;
         Alert.alert(
-          'Subscription Restriction',
-          err.error || `You've reached your limit for video reels on the ${err.currentPlan} plan.`,
-          [{ text: 'OK', style: 'cancel' }]
+          isExpired ? 'Subscription Expired' : 'Video Reel Limit Reached',
+          err.error || `You've reached your video reel limit on the ${err.currentPlan} plan (${err.currentCount}/${err.currentLimit}).`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: isExpired ? 'Renew' : 'Upgrade',
+              onPress: () => navigation.navigate('SubscriptionPlans' as never),
+            },
+          ]
         );
       } else {
         Alert.alert('Error', 'Failed to create video reel');
@@ -939,7 +990,7 @@ const ReelsScreen = () => {
   };
 
   // Calculate stats
-  const totalReels = videoReels.length;
+  const totalReels = videoReels.filter(reel => reel.status !== 'FAILED').length;
   const completedReels = videoReels.filter(
     reel => reel.status === 'COMPLETED',
   ).length;
@@ -947,7 +998,7 @@ const ReelsScreen = () => {
     reel => reel.status === 'PROCESSING' || reel.status === 'PENDING',
   ).length;
 
-  if (loading) {
+  if (loading || isSubscriptionLoading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#6C5CE7" />
@@ -957,7 +1008,7 @@ const ReelsScreen = () => {
             isDarkMode ? styles.darkText : styles.lightText,
           ]}
         >
-          Loading video reels...
+          {isSubscriptionLoading ? 'Checking subscription...' : 'Loading video reels...'}
         </Text>
       </View>
     );
@@ -1015,33 +1066,14 @@ const ReelsScreen = () => {
         >
           Video Reels
         </Text>
-        {canCreateReels ? (
-          <TouchableOpacity
-            style={styles.createButton}
-            onPress={handleCreatePress}
-          >
-            <Text style={styles.createButtonText}>+ Create</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[styles.createButton, { backgroundColor: '#64748B' }]}
-            onPress={() => {
-              Alert.alert(
-                'Upgrade Required',
-                'Video Reels are available on Basic and Pro plans. Please upgrade to create stunning video content.',
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Upgrade',
-                    onPress: () => navigation.navigate('SubscriptionPlans' as never),
-                  },
-                ],
-              );
-            }}
-          >
-            <Text style={styles.createButtonText}>+ Create</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={[styles.createButton, (!canCreateReels && !isGuest) && { backgroundColor: '#64748B' }]}
+          onPress={handleCreatePress}
+        >
+          <Text style={styles.createButtonText}>
+            {isGuest ? '+ Create' : (isSubscriptionLoading ? '...' : canCreateReels ? '+ Create' : '🔒 Upgrade')}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Stats Header */}
@@ -1153,7 +1185,7 @@ const ReelsScreen = () => {
                 >
                   Video creation is available on Basic and Pro plans. Use AI to generate professional videos from your property images.
                 </Text>
-                {isFreePlan && (
+                {(isFreePlan || isGuest) && !isSubscriptionLoading && (
                   <TouchableOpacity
                     style={styles.upgradeButton}
                     onPress={() => navigation.navigate('SubscriptionPlans' as never)}

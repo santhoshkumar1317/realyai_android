@@ -195,53 +195,52 @@ const AppNavigator = () => {
     );
   }
 
-  const initialRouteName =
-    isLoggedIn && onboardingCompleted
-      ? 'MainTabs'
-      : onboardingCompleted
-      ? 'Login'
-      : 'Onboarding';
 
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false }}
-      initialRouteName={initialRouteName}
     >
-      <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-      <Stack.Screen name="Login" component={LoginScreen} />
-      <Stack.Screen name="MainTabs" component={MainTabNavigator} />
-      {/* Stack-only screens (not in tab bar) */}
-      <Stack.Screen name="Properties" component={PropertiesScreen} />
-      <Stack.Screen name="Leads" component={LeadsScreen} />
-      <Stack.Screen name="PropertyDetails" component={PropertyDetailsScreen} />
-      <Stack.Screen name="AddEditProperty" component={AddEditPropertyScreen} />
-      {/* <Stack.Screen name="LeadDetails" component={LeadDetailsScreen} /> */}
-      {/* <Stack.Screen name="ChatDetail" component={ChatDetailScreen} /> */}
-      <Stack.Screen name="Statistics" component={StatisticsScreen} />
-      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-      <Stack.Screen name="Feedback" component={FeedbackScreen} />
-      <Stack.Screen name="ReferralScreen" component={ReferralScreen} />
-      <Stack.Screen
-        name="SubscriptionDetails"
-        component={SubscriptionDetailsScreen}
-      />
-      <Stack.Screen
-        name="SubscriptionPlans"
-        component={SubscriptionPlansScreen}
-      />
-      <Stack.Screen
-        name="BotConfiguration"
-        component={BotConfigurationScreen}
-      />
-      <Stack.Screen name="TelegramLeads" component={TelegramLeadsScreen} />
-      <Stack.Screen name="WhatsAppLeads" component={WhatsAppLeadsScreen} />
-      <Stack.Screen name="EmailLeads" component={EmailLeadsScreen} />
+      {isLoggedIn && onboardingCompleted ? (
+        <>
+          <Stack.Screen name="MainTabs" component={MainTabNavigator} />
+          <Stack.Screen name="Properties" component={PropertiesScreen} />
+          <Stack.Screen name="Leads" component={LeadsScreen} />
+          <Stack.Screen name="PropertyDetails" component={PropertyDetailsScreen} />
+          <Stack.Screen name="AddEditProperty" component={AddEditPropertyScreen} />
+          <Stack.Screen name="Statistics" component={StatisticsScreen} />
+          <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+          <Stack.Screen name="Feedback" component={FeedbackScreen} />
+          <Stack.Screen name="ReferralScreen" component={ReferralScreen} />
+          <Stack.Screen
+            name="SubscriptionDetails"
+            component={SubscriptionDetailsScreen}
+          />
+          <Stack.Screen
+            name="SubscriptionPlans"
+            component={SubscriptionPlansScreen}
+          />
+          <Stack.Screen
+            name="BotConfiguration"
+            component={BotConfigurationScreen}
+          />
+          <Stack.Screen name="TelegramLeads" component={TelegramLeadsScreen} />
+          <Stack.Screen name="WhatsAppLeads" component={WhatsAppLeadsScreen} />
+          <Stack.Screen name="EmailLeads" component={EmailLeadsScreen} />
+          <Stack.Screen name="PartnerDashboard" component={PartnerDashboardScreen} />
+          <Stack.Screen name="RequestPayout" component={RequestPayoutScreen} />
+        </>
+      ) : (
+        <>
+          {!onboardingCompleted && (
+            <Stack.Screen name="Onboarding" component={OnboardingScreen} />
+          )}
+          <Stack.Screen name="Login" component={LoginScreen} />
+        </>
+      )}
       <Stack.Screen
         name="TermsAndConditions"
         component={TermsAndConditionsScreen}
       />
-      <Stack.Screen name="PartnerDashboard" component={PartnerDashboardScreen} />
-      <Stack.Screen name="RequestPayout" component={RequestPayoutScreen} />
     </Stack.Navigator>
   );
 };
@@ -266,10 +265,14 @@ const AppContent = () => {
 
       try {
         await checkNitroReady();
-        await RNIap.initConnection();
-        console.log('IAP connection initialized');
+        console.log('🔌 [IAP] Initializing connection...');
+        const connected = await RNIap.initConnection();
+        console.log(`🔌 [IAP] Connection initialized: ${connected}`);
+        if (!connected) {
+          console.warn('⚠️ [IAP] initConnection returned false. Billing might not be available.');
+        }
       } catch (error) {
-        console.error('Failed to initialize IAP:', error);
+        console.error('❌ [IAP] Failed to initialize connection:', error);
       }
 
       // Check Google Play Install Referrer
