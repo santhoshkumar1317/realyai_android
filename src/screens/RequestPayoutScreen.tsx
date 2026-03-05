@@ -98,22 +98,26 @@ export const RequestPayoutScreen = ({ navigation }: any) => {
     }
 
     const numAmount = parseFloat(amount);
-    if (isNaN(numAmount) || numAmount < 50) {
-      Alert.alert('Error', 'Minimum payout amount is $50');
+    if (isNaN(numAmount) || numAmount <= 0) {
+      Alert.alert('Error', 'Please enter a valid amount');
       return;
     }
 
     try {
       setLoading(true);
-      await apiService.requestPayout({
+      const response = await apiService.requestPayout({
         amount: numAmount,
         paymentMethod,
         paymentDetails: { account: paymentDetails },
       });
 
+      const isUnderThreshold = response.data?.status === 'UNDER_THRESHOLD';
+
       Alert.alert(
         'Success',
-        'Payout request submitted successfully. We will process it within 7-14 business days.',
+        isUnderThreshold
+          ? 'Payout ID stored. We will process your payout once you reach the $50 minimum threshold.'
+          : 'Payout request submitted successfully. We will process it within 7-14 business days.',
         [
           {
             text: 'OK',
@@ -136,11 +140,11 @@ export const RequestPayoutScreen = ({ navigation }: any) => {
   const getPlaceholderText = () => {
     switch (paymentMethod) {
       case 'paypal':
-        return 'your@email.com';
+        return 'your PayPal email or ID';
       case 'bank_transfer':
         return 'Account Number';
       case 'upi':
-        return 'UPI ID (name@bank)';
+        return 'UPI ID (e.g. name@bank)';
       default:
         return 'Account Details';
     }
@@ -149,7 +153,7 @@ export const RequestPayoutScreen = ({ navigation }: any) => {
   const getDetailsLabel = () => {
     switch (paymentMethod) {
       case 'paypal':
-        return 'PayPal Email';
+        return 'PayPal ID / Email';
       case 'bank_transfer':
         return 'Account Details';
       case 'upi':

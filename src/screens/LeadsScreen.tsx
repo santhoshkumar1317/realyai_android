@@ -377,7 +377,7 @@ const StatCard = ({
 const LeadsScreen = () => {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { isDarkMode } = useTheme();
-  const { subscription } = useSubscription();
+  const { subscription, refreshSubscription } = useSubscription();
 
   // --- Plan Logic ---
   const isExpired = subscription?.status === 'EXPIRED';
@@ -654,8 +654,9 @@ const LeadsScreen = () => {
 
   useFocusEffect(
     useCallback(() => {
+      refreshSubscription();
       loadLeads(1, false);
-    }, [loadLeads]),
+    }, [loadLeads, refreshSubscription]),
   );
 
   // Reload leads when channel filter changes

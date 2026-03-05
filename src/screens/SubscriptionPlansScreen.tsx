@@ -44,7 +44,7 @@ interface SubscriptionPlan {
 // from your Google Play Console (found at the top of the Subscription page).
 // NOT the Base Plan ID (base-plan-month), but the parent Product ID.
 const SUBSCRIPTION_PRODUCT_IDS = ['subscription_basic_30d', 'subscription_pro_30d']; 
-const APP_VERSION_CODE = 51; // Match your build version
+const APP_VERSION_CODE = 52; // Match your build version
 
 const SubscriptionPlansScreen = () => {
   const navigation = useNavigation();
@@ -292,15 +292,10 @@ const SubscriptionPlansScreen = () => {
                   features.push(`Up to ${feature.maxLimit} Video Reels`); 
                 }
                 break;
-              case 'SCHEDULES': features.push(`Up to ${feature.maxLimit} Schedules`); break;
             }
           });
           
           if (plan.hasAdvancedAnalytics) features.push('Advanced Analytics');
-          if (plan.hasPrioritySupport) features.push('Priority Support');
-          if (plan.hasCustomBranding) features.push('Custom Branding');
-          if (plan.hasWhiteLabel) features.push('White Label');
-          if (plan.hasApiAccess) features.push('API Access');
           if (plan.hasTelegramBot) features.push('Telegram Bot');
           if (plan.hasWhatsappBot) features.push('WhatsApp Bot');
           if (plan.hasEmailIntegration) features.push('Email Integration');
@@ -326,7 +321,7 @@ const SubscriptionPlansScreen = () => {
           name: 'Free Plan',
           price: 'Free',
           billingCycle: 'Forever',
-          features: ['Up to 5 Properties', 'Up to 100 Telegram Leads', 'Up to 2 Schedules', 'Telegram Bot', 'AI Chat Support'],
+          features: ['Up to 5 Properties', 'Up to 100 Telegram Leads', 'Telegram Bot', 'AI Chat Support'],
           productId: 'free',
         });
       }

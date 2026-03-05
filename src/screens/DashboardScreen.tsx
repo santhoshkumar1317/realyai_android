@@ -341,7 +341,7 @@ const DashboardScreen = () => {
   const loadStats = useCallback(async () => {
     try {
       // ✅ Also refresh subscription info
-      // await refreshSubscription();
+      await refreshSubscription();
 
       if (isGuest) {
         console.log('👤 Guest Mode: Loading default stats');

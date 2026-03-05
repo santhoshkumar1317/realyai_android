@@ -368,7 +368,7 @@ const AppContent = () => {
     };
     
     initNotifications();
-    const unsubscribe = notificationService.createNotificationListeners();
+    const unsubscribe = notificationService.createNotificationListeners(apiService);
 
     return () => {
       unsubscribe();

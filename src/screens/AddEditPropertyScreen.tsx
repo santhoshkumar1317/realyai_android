@@ -103,6 +103,9 @@ const AddEditPropertyScreen = () => {
   const [locationLoading, setLocationLoading] = useState(false);
   const [selectedLocationDisplay, setSelectedLocationDisplay] = useState<LocationData | null>(null);
   const mapRef = useRef<MapView>(null);
+  // Refs used to synchronously clear bad autofill values at the native layer
+  const areaInputRef = useRef<TextInput>(null);
+  const priceInputRef = useRef<TextInput>(null);
 
   const propertyTypes = [
     { label: 'Land/Plot', value: 'LAND' },
@@ -379,8 +382,22 @@ const AddEditPropertyScreen = () => {
   // --- Main Form Logic ---
 
   const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
+  // For numeric-only fields, strip non-numeric chars and enforce
+  // a max length so Android autofill can never fill them with a
+  // phone number (the root cause of the cross-field autofill bug).
+  const numericFields: Record<string, number> = {
+    area: 6,          // sqft: up to 999,999
+    pricePerSqft: 7,  // ₹ per sqft: up to 9,999,999
+    bedrooms: 2,
+    bathrooms: 2,
   };
+  if (numericFields[field] !== undefined) {
+    const cleaned = value.replace(/[^0-9]/g, '').slice(0, numericFields[field]);
+    setFormData(prev => ({ ...prev, [field]: cleaned }));
+    return;
+  }
+  setFormData(prev => ({ ...prev, [field]: value }));
+};
 
   const calculateTotalPrice = () => {
     const area = parseFloat(formData.area);
@@ -1136,6 +1153,7 @@ const AddEditPropertyScreen = () => {
                   Area (sqft) *
                 </Text>
                 <TextInput
+                  ref={areaInputRef}
                   style={[
                     styles.input,
                     {
@@ -1145,11 +1163,27 @@ const AddEditPropertyScreen = () => {
                     },
                   ]}
                   value={formData.area}
-                  onChangeText={v => handleInputChange('area', v)}
+                  onChangeText={v => {
+                    // Strip non-digits and cap at 6 chars so a 10-digit
+                    // phone number autofill is rejected at the native layer too
+                    const cleaned = v.replace(/[^0-9]/g, '').slice(0, 6);
+                    // setNativeProps pushes the cleaned text back to the
+                    // native EditText SYNCHRONOUSLY, overwriting what
+                    // Android autofill just wrote before React reconciles
+                    if (cleaned !== v) {
+                      areaInputRef.current?.setNativeProps({ text: cleaned });
+                    }
+                    handleInputChange('area', cleaned);
+                  }}
                   placeholder="Area in sqft"
                   placeholderTextColor={textMuted}
                   keyboardType="numeric"
+                  maxLength={6}
                   selectionColor={primary}
+                  autoComplete="off"
+                  textContentType="none"
+                  importantForAutofill="no"
+                  blurOnSubmit={false}
                 />
               </View>
               <View style={styles.inputGroup}>
@@ -1157,6 +1191,7 @@ const AddEditPropertyScreen = () => {
                   Price per sqft *
                 </Text>
                 <TextInput
+                  ref={priceInputRef}
                   style={[
                     styles.input,
                     {
@@ -1166,11 +1201,22 @@ const AddEditPropertyScreen = () => {
                     },
                   ]}
                   value={formData.pricePerSqft}
-                  onChangeText={v => handleInputChange('pricePerSqft', v)}
+                  onChangeText={v => {
+                    const cleaned = v.replace(/[^0-9]/g, '').slice(0, 7);
+                    if (cleaned !== v) {
+                      priceInputRef.current?.setNativeProps({ text: cleaned });
+                    }
+                    handleInputChange('pricePerSqft', cleaned);
+                  }}
                   placeholder="₹"
                   placeholderTextColor={textMuted}
                   keyboardType="numeric"
+                  maxLength={7}
                   selectionColor={primary}
+                  autoComplete="off"
+                  textContentType="none"
+                  importantForAutofill="no"
+                  blurOnSubmit={false}
                 />
               </View>
               <View style={styles.inputGroup}>
@@ -1211,6 +1257,9 @@ const AddEditPropertyScreen = () => {
                   keyboardType="phone-pad"
                   maxLength={10}
                   selectionColor={primary}
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  importantForAutofill="yes"
                 />
               </View>
               {(formData.propertyType === 'APARTMENT' ||

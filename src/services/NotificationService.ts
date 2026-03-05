@@ -48,7 +48,7 @@ class NotificationService {
       console.log('Fetching FCM token from Firebase...');
       const fcmToken = await messaging().getToken();
       if (fcmToken) {
-        console.log('✅ FCM Token retrieved:', fcmToken.substring(0, 10) + '...');
+        console.log('✅ FCM Token retrieved:', fcmToken);
         // Save token locally 
         await AsyncStorage.setItem('fcm_token', fcmToken);
         
@@ -89,23 +89,67 @@ class NotificationService {
    */
   async initializeDefaultChannel() {
     if (Platform.OS === 'android') {
+      await this.initializeLeadsChannel();
+      await this.initializeVideoChannel();
       return await notifee.createChannel({
         id: 'default',
         name: 'Default Channel',
-        importance: AndroidImportance.DEFAULT, // Changed from HIGH to avoid "alert" (peeking)
+        importance: AndroidImportance.DEFAULT,
       });
     }
     return 'default';
   }
 
   /**
+   * Initialize a dedicated channel for lead messages with high importance.
+   */
+  async initializeLeadsChannel() {
+    if (Platform.OS === 'android') {
+      return await notifee.createChannel({
+        id: 'leads',
+        name: 'Lead Messages',
+        importance: AndroidImportance.HIGH, // Pops vertically on screen
+        vibration: true,
+        sound: 'default',
+      });
+    }
+    return 'leads';
+  }
+
+  /**
+   * Initialize a dedicated channel for video reel updates.
+   */
+  async initializeVideoChannel() {
+    if (Platform.OS === 'android') {
+      return await notifee.createChannel({
+        id: 'video_reels',
+        name: 'Video Reels',
+        importance: AndroidImportance.HIGH, 
+        vibration: true,
+        sound: 'default',
+      });
+    }
+    return 'video_reels';
+  }
+
+  /**
    * Initialize notification listeners.
    */
-  createNotificationListeners() {
+  createNotificationListeners(apiService: ApiService) {
     // Listen to whether the token is refreshed
     const unsubscribeTokenRefresh = messaging().onTokenRefresh(async (fcmToken) => {
-      console.log('🔄 New FCM Token:', fcmToken);
+      console.log('🔄 New FCM Token refresh:', fcmToken);
       await AsyncStorage.setItem('fcm_token', fcmToken);
+      
+      // Try to sync with backend immediately
+      try {
+        const token = await AsyncStorage.getItem('auth_token');
+        if (token) {
+          await this.updateTokenInBackend(apiService, fcmToken);
+        }
+      } catch (e) {
+        console.log('Token refresh sync failed');
+      }
     });
 
     // Handle messages when app is in FOREGROUND
@@ -119,13 +163,21 @@ class NotificationService {
         // Resolve app icon asset
         const appIcon = Image.resolveAssetSource(require('../assets/app_icon.jpg'));
         
+        // Determine channel based on notification type
+        let channelId = 'default';
+        if (remoteMessage.data?.type === 'new_lead_message') {
+          channelId = 'leads';
+        } else if (remoteMessage.data?.type === 'video_reel') {
+          channelId = 'video_reels';
+        }
+
         // Display a local notification using Notifee
         await notifee.displayNotification({
           title: title as string,
           body: body as string,
           android: {
-            channelId: 'default',
-            importance: AndroidImportance.DEFAULT,
+            channelId: channelId,
+            importance: channelId === 'leads' ? AndroidImportance.HIGH : AndroidImportance.DEFAULT,
             smallIcon: 'ic_launcher',
             largeIcon: appIcon.uri,
             color: '#2C2F5A',
@@ -175,11 +227,19 @@ class NotificationService {
         if (title || body) {
           const appIcon = Image.resolveAssetSource(require('../assets/app_icon.jpg'));
           
+          let channelId = 'default';
+          if (remoteMessage.data?.type === 'new_lead_message') {
+            channelId = 'leads';
+          } else if (remoteMessage.data?.type === 'video_reel') {
+            channelId = 'video_reels';
+          }
+          
           await notifee.displayNotification({
             title: title as string,
             body: body as string,
             android: {
-              channelId: 'default',
+              channelId: channelId,
+              importance: channelId === 'leads' ? AndroidImportance.HIGH : AndroidImportance.DEFAULT,
               smallIcon: 'ic_launcher',
               largeIcon: appIcon.uri,
               color: '#2C2F5A',

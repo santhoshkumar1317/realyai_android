@@ -9,7 +9,7 @@ import {
   Dimensions,
   Platform,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { apiService } from '../utils/api';
@@ -70,7 +70,7 @@ const PaywallOverlay = ({
 const StatisticsScreen = () => {
   const navigation = useNavigation();
   const { isDarkMode } = useTheme();
-  const { subscription } = useSubscription();
+  const { subscription, refreshSubscription } = useSubscription();
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState<
@@ -136,9 +136,12 @@ const StatisticsScreen = () => {
     }
   }, [selectedPeriod]);
 
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
+  useFocusEffect(
+    useCallback(() => {
+      refreshSubscription();
+      loadStats();
+    }, [loadStats, refreshSubscription]),
+  );
 
   if (loading) {
     return (

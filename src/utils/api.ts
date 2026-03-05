@@ -5,7 +5,6 @@ import auth from '@react-native-firebase/auth';
 // Production URL (currently returning 503)
 const API_BASE_URL = 'https://backend.realyai.io/api';
 
-
 // Types for API responses
 export interface User {
   id: string;

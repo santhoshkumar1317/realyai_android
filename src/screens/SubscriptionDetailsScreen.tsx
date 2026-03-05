@@ -523,11 +523,6 @@ const SubscriptionDetailsScreen = () => {
                 >
                    / {usage.videoReels?.limit ?? '0'}
                 </Text>
-                {usage.videoReels?.breakdown && (subscription?.subscriptionPlan?.name?.toLowerCase() === 'pro plan' || subscription?.subscriptionPlan?.name?.toLowerCase() === 'pro') && (
-                  <Text style={[styles.usageInfo, isDarkMode ? styles.darkUsageLimit : styles.lightUsageLimit, { fontSize: 10, marginTop: 4, textAlign: 'center' }]}>
-                    8s:{usage.videoReels.breakdown.s8}/5 | 15s:{usage.videoReels.breakdown.s15}/5
-                  </Text>
-                )}
               </View>
             </View>
           </View>

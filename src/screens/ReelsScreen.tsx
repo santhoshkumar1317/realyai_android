@@ -502,8 +502,6 @@ const UploadForm = ({
   uploading,
   handleUpload,
   maxImages,
-  selectedDuration,
-  setSelectedDuration,
   isProPlan,
 }: {
   showUploadForm: boolean;
@@ -515,8 +513,6 @@ const UploadForm = ({
   uploading: boolean;
   handleUpload: () => void;
   maxImages: number;
-  selectedDuration: 8 | 15;
-  setSelectedDuration: (duration: 8 | 15) => void;
   isProPlan: boolean;
 }) => {
   const { isDarkMode } = useTheme();
@@ -525,8 +521,9 @@ const UploadForm = ({
     const options = {
       mediaType: 'photo' as const,
       includeBase64: true,
-      maxHeight: 1200,
-      maxWidth: 1600,
+      maxHeight: 1024,
+      maxWidth: 1024,
+      quality: 0.8 as any, // Moderate compression
       selectionLimit: 1,
     };
 
@@ -684,7 +681,7 @@ const UploadForm = ({
 const ReelsScreen = () => {
   const navigation = useNavigation();
   const { isDarkMode } = useTheme();
-  const { subscription, isLoading: isSubscriptionLoading } = useSubscription();
+  const { subscription, isLoading: isSubscriptionLoading, refreshSubscription } = useSubscription();
   const [videoReels, setVideoReels] = useState<VideoReel[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -696,7 +693,6 @@ const ReelsScreen = () => {
     null,
   );
   const [isScreenFocused, setIsScreenFocused] = useState(true);
-  const [selectedDuration, setSelectedDuration] = useState<8 | 15>(8);
   
   // Calculate video height (viewport minus header, stats, tab bar, and padding)
   // Reduced to fit better on all mobile devices
@@ -817,12 +813,10 @@ const ReelsScreen = () => {
       }
 
       // Show upload form
-      setSelectedDuration(8);
       setSelectedImages([]);
       setShowUploadForm(true);
     } catch (error) {
       console.error('Error checking usage limit:', error);
-      setSelectedDuration(8);
       setSelectedImages([]);
       setShowUploadForm(true);
     } finally {
@@ -832,13 +826,14 @@ const ReelsScreen = () => {
 
   useFocusEffect(
     useCallback(() => {
+      refreshSubscription();
       loadVideoReels();
       setIsScreenFocused(true);
 
       return () => {
         setIsScreenFocused(false);
       };
-    }, [loadVideoReels]),
+    }, [loadVideoReels, refreshSubscription]),
   );
 
   const handleUpload = async () => {
@@ -885,7 +880,6 @@ const ReelsScreen = () => {
         return;
       }
 
-      const requestedDuration: number = selectedDuration;
       console.log('Selected images count:', selectedImages.filter(img => img).length);
       const isComplete = selectedImages.filter(img => img).length === 1;
 
@@ -903,7 +897,7 @@ const ReelsScreen = () => {
         }
       }
 
-      const finalPrompt = `Create a ${requestedDuration}-second video: ${uploadPrompt}`;
+      const finalPrompt = `Create a 10-second video: ${uploadPrompt}`;
 
       const videoReelData = {
         prompt: finalPrompt,
@@ -1131,8 +1125,6 @@ const ReelsScreen = () => {
           uploading={uploading}
           handleUpload={handleUpload}
           maxImages={2}
-          selectedDuration={selectedDuration}
-          setSelectedDuration={setSelectedDuration}
           isProPlan={isProPlan}
         />
       ) : (
